@@ -3,3 +3,5 @@ langchain-ollama
 langgraph
 python-dotenv
 tzdata
+pydantic>=2,<3
+requests

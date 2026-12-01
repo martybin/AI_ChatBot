@@ -1,32 +1,45 @@
-from app.agent import AI_Agent
+import logging
+from app.agent import AIAgent
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(message)s"
+)
 
 def main():
-    agent = AI_Agent()
+    agent = AIAgent(max_iterations=10, max_tool_calls=20, debug=True)
     user_id = "terminal_user"
-    print("=" * 40)
-    print("Personal AI Agent")
-    print("Type exit to close the program")
-    print("=" * 40)
+    print("Advanced AI Agent Started")
+    print("/clear - Clear conversation")
+    print("/exit  - Exit application")
 
     while True:
         try:
-            user_input = input("\n Enter your question here:  ").strip()
-            if user_input == 'exit':
-                print("Goodbye!")
+            message = input("\nYou: ").strip()
+            if message == "exit":
                 break
 
-            if not user_input:
+            if message == "clear":
+                agent.clear_history(user_id)
+                print("History cleared.")
                 continue
 
-            response = agent.chat(message=user_input, user_id=user_id)
-            print(f"\nAI: {response}")
+            if not message:
+                continue
+
+            response = agent.chat(
+                message=message,
+                user_id=user_id
+            )
+            print("\nAI:", response)
 
         except KeyboardInterrupt:
             print("\nGoodbye!")
             break
 
-        except Exception as error:
-            print(f"Error: {error}")
+        except Exception:
+            logging.exception("Agent request failed")
+            print("AI: خطایی در پردازش درخواست رخ داد.")
 
 
 if __name__ == "__main__":
