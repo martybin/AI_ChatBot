@@ -6,6 +6,7 @@ def get_llm() -> ChatOllama:
     llm = ChatOllama(
         model=Config.OLLAMA_MODEL,
         base_url=Config.OLLAMA_BASE_URL,
-        temperature=Config.LLM_TEMPERATURE
+        temperature=Config.LLM_TEMPERATURE,
+        num_ctx=8192
     )
     return llm

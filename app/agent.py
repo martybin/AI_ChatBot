@@ -1,57 +1,48 @@
-import logging
-from langchain_core.messages import SystemMessage, HumanMessage
+import asyncio
+from langchain.agents import create_agent
+from app.config import Config
 from app.llm import get_llm
 from app.tools import TOOLS
 from app.prompt import SYSTEM_PROMPT
-from app.registry import ToolRegistry
-
-
-logger = logging.getLogger(__name__)
+from app.middleware import tool_error_handler
 
 class AIAgent:
-    def __init__(self, max_iterations: int = 10, max_tool_calls: int = 20, debug: bool = False):
-        self.max_iterations = max_iterations
-        self.max_tool_calls = max_tool_calls
-        self.debug = debug
-        self.registry = ToolRegistry(TOOLS)
-        self.llm = get_llm().bind_tools(self.registry.get_tools())
-        self.sessions = {}
+    def __init__(self, checkpointer):
+        self.checkpointer = checkpointer
+        self.llm = get_llm()
+        self.semaphore = asyncio.Semaphore(Config.AGENT_MAX_CONCURRENT)
+        self.agent = create_agent(
+            model=self.llm,
+            tools=TOOLS,
+            system_prompt=SYSTEM_PROMPT,
+            checkpointer=self.checkpointer,
+            middleware=[tool_error_handler]
+        )
 
-    def get_history(self, user_id: str):
-        if user_id not in self.sessions:
-            self.sessions[user_id] = [SystemMessage(content=SYSTEM_PROMPT)]
+    def get_config(self, user_id: str) -> dict:
+        return {
+            "configurable": {"thread_id": str(user_id)},
+            "recursion_limit": Config.AGENT_RECURSION_LIMIT
+        }
 
-        return self.sessions[user_id]
+    async def achat(self, message: str, user_id: str = "default") -> str:
+        config = self.get_config(user_id)
+        async with self.semaphore:
+            result = await self.agent.ainvoke(
+                {
+                    "messages": [
+                        {
+                            "role": "user",
+                            "content": message
+                        }
+                    ]
+                },
+                config=config
+            )
+        last_message = result["messages"][-1]
 
-    def clear_history(self, user_id: str):
-        self.sessions.pop(user_id, None)
+        return (last_message.text or "پاسخ متنی دریافت نشد.")
 
-    def chat(self, message: str, user_id: str = "default") -> str:
-        history = self.get_history(user_id)
-        messages = list(history)
-        messages.append(HumanMessage(content=message))
-        total_tool_calls = 0
-
-        for step in range(self.max_iterations):
-            response = self.llm.invoke(messages)
-            messages.append(response)
-            if response.invalid_tool_calls:
-                return "در پردازش درخواست ابزار خطایی رخ داد."
-
-            if not response.tool_calls:
-                self.sessions[user_id] = messages
-                return (response.text or "پاسخ متنی دریافت نشد.")
-
-            total_tool_calls += len(response.tool_calls)
-
-            if total_tool_calls > self.max_tool_calls:
-                return "تعداد فراخوانی ابزارها از حد مجاز عبور کرد."
-
-            for tool_call in response.tool_calls:
-                if self.debug:
-                    logger.info("Step %s | Tool: %s", step + 1, tool_call["name"])
-
-                tool_result = self.registry.execute(tool_call)
-                messages.append(tool_result)
-
-        return "Agent نتوانست در تعداد مراحل مجاز به پاسخ نهایی برسد."
+    async def clear_history(self, user_id: str):
+        async with self.semaphore:
+            await self.checkpointer.adelete_thread(str(user_id))

@@ -1,46 +1,52 @@
+import asyncio
 import logging
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from app.agent import AIAgent
+from app.config import Config
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s | %(levelname)s | %(message)s"
 )
 
-def main():
-    agent = AIAgent(max_iterations=10, max_tool_calls=20, debug=True)
-    user_id = "terminal_user"
-    print("Advanced AI Agent Started")
-    print("/clear - Clear conversation")
-    print("/exit  - Exit application")
+async def main():
+    Config.MEMORY_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    async with AsyncSqliteSaver.from_conn_string(str(Config.MEMORY_DB_PATH)) as checkpointer:
+        agent = AIAgent(checkpointer)
+        user_id = "terminal:default"
+        print("AI Agent Started")
+        print("/clear - Clear memory")
+        print("/exit - Exit")
 
-    while True:
-        try:
-            message = input("\nYou: ").strip()
-            if message == "exit":
-                break
+        while True:
+            try:
+                message = await asyncio.to_thread(input, "\nYou: ")
+                message = message.strip()
+                if message == "/exit":
+                    break
 
-            if message == "clear":
-                agent.clear_history(user_id)
-                print("History cleared.")
-                continue
+                if message == "/clear":
+                    await agent.clear_history(user_id)
+                    print("Memory cleared.")
+                    continue
 
-            if not message:
-                continue
+                if not message:
+                    continue
 
-            response = agent.chat(
-                message=message,
-                user_id=user_id
-            )
-            print("\nAI:", response)
+                response = await agent.achat(
+                    message=message,
+                    user_id=user_id
+                )
+                print("\nAI:", response)
 
-        except KeyboardInterrupt:
-            print("\nGoodbye!")
-            break
-
-        except Exception:
-            logging.exception("Agent request failed")
-            print("AI: خطایی در پردازش درخواست رخ داد.")
+            except Exception:
+                logging.exception("Agent request failed")
+                print("خطایی رخ داد.")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        asyncio.run(main())
+
+    except KeyboardInterrupt:
+        print("\nGoodbye!")
