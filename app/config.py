@@ -24,6 +24,10 @@ class Config:
         os.getenv("LLM_TEMPERATURE", "0.3")
     )
 
+    LLM_NUM_CTX = int(
+        os.getenv("LLM_NUM_CTX", "16384")
+    )
+
     AGENT_RECURSION_LIMIT = int(
         os.getenv("AGENT_RECURSION_LIMIT", "30")
     )
@@ -35,6 +39,14 @@ class Config:
     MEMORY_DB_PATH = BASE_DIR / os.getenv(
         "MEMORY_DB_PATH",
         "data/memory.db"
+    )
+
+    MAX_IMAGE_BYTES = int(
+        os.getenv("MAX_IMAGE_BYTES", str(10 * 1024 * 1024))
+    )
+
+    IMAGE_MAX_DIMENSION = int(
+        os.getenv("IMAGE_MAX_DIMENSION", "1600")
     )
 
     TELEGRAM_BOT_TOKEN = os.getenv(
