@@ -8,6 +8,7 @@ from telegram.ext import (Application, CommandHandler, MessageHandler, ContextTy
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from app.agent import AIAgent
 from app.config import Config
+from app.vision import UnreadableImageError, extract_math_from_image
 
 # =========================
 # Logging
@@ -74,10 +75,10 @@ async def post_init(application: Application):
         )
 
         await application.bot.set_my_commands([
-            BotCommand("start", "Start the bot"),
-            BotCommand("help", "Show help"),
-            BotCommand("clear", "Clear memory"),
-            BotCommand("id", "Show your user ID")
+            BotCommand("start", "شروع MathGPT"),
+            BotCommand("help", "راهنما"),
+            BotCommand("clear", "پاک کردن حافظه"),
+            BotCommand("id", "نمایش شناسه کاربری")
         ])
 
     except BaseException:
@@ -92,7 +93,7 @@ async def post_init(application: Application):
         memory_context
     )
 
-    logger.info("AI Agent initialized.")
+    logger.info("MathGPT agent initialized.")
 
 
 async def post_shutdown(application: Application):
@@ -129,9 +130,9 @@ async def start(
         return
 
     await update.message.reply_text(
-        "سلام! من دستیار هوشمند شما هستم.\n\n"
-        "می‌توانید سوالات خود را از من بپرسید.\n"
-        "من قابلیت استفاده از ابزارها و حافظه را دارم.\n\n"
+        "سلام! من MathGPT هستم.\n\n"
+        "سؤال ریاضی را متنی بفرستید یا عکس صورت‌مسئله را ارسال کنید.\n"
+        "اول متن سؤال را از روی عکس می‌خوانم، بعد جواب را مرحله‌به‌مرحله برمی‌گردانم.\n\n"
         "/help - راهنما\n"
         "/clear - پاک کردن حافظه\n"
         "/id - شناسه کاربری"
@@ -152,12 +153,13 @@ async def help_command(
         return
 
     await update.message.reply_text(
-        "قابلیت‌های دستیار هوشمند:\n\n"
-        "• پاسخ به سوالات عمومی\n"
-        "• انجام محاسبات ریاضی\n"
-        "• دریافت تاریخ و ساعت ایران\n"
-        "• دریافت اطلاعات آب‌وهوا\n"
-        "• به خاطر سپردن مکالمات\n\n"
+        "قابلیت‌های MathGPT:\n\n"
+        "• حل سؤال ریاضی متنی\n"
+        "• دریافت عکس یا فایل تصویری سؤال\n"
+        "• استخراج متن دقیق از روی عکس\n"
+        "• حل مرحله‌به‌مرحله با جواب نهایی مشخص\n"
+        "• به خاطر سپردن مکالمه برای اصلاح سؤال\n\n"
+        "اگر متن استخراج‌شده اشتباه بود، صورت درست را دوباره بفرستید.\n\n"
         "/clear - پاک کردن تاریخچه"
     )
 
@@ -227,21 +229,128 @@ async def keep_typing(
 # Long Message Handler
 # =========================
 
+def split_message(text: str, chunk_size: int = 3500) -> list[str]:
+
+    remaining = (text or "").strip()
+
+    if not remaining:
+        return ["پاسخ متنی دریافت نشد."]
+
+    chunks = []
+
+    while remaining:
+
+        if len(remaining) <= chunk_size:
+            chunks.append(remaining)
+            break
+
+        split_at = remaining.rfind("\n", 0, chunk_size)
+
+        if split_at < chunk_size // 2:
+            split_at = remaining.rfind(" ", 0, chunk_size)
+
+        if split_at < chunk_size // 2:
+            split_at = chunk_size
+
+        chunks.append(remaining[:split_at].strip())
+        remaining = remaining[split_at:].strip()
+
+    return chunks
+
+
 async def send_long_message(message, text: str):
 
-    chunk_size = 2000
+    for chunk in split_message(text):
+        await message.reply_text(chunk)
 
-    for start_index in range(
-        0,
-        len(text),
-        chunk_size
+
+# =========================
+# Shared request helpers
+# =========================
+
+async def reject_unauthorized(update: Update) -> bool:
+
+    if is_authorized(update):
+        return False
+
+    await update.message.reply_text(
+        "شما مجوز استفاده از این ربات را ندارید."
+    )
+
+    return True
+
+
+async def download_image_bytes(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+) -> bytes:
+
+    message = update.message
+    file_id = None
+    file_size = None
+
+    if message.photo:
+
+        photo = message.photo[-1]
+        file_id = photo.file_id
+        file_size = photo.file_size
+
+    elif (
+        message.document
+        and (message.document.mime_type or "").startswith("image/")
     ):
 
-        chunk = text[
-            start_index:start_index + chunk_size
-        ]
+        file_id = message.document.file_id
+        file_size = message.document.file_size
 
-        await message.reply_text(chunk)
+    if not file_id:
+
+        raise UnreadableImageError(
+            "No image was found in the message."
+        )
+
+    if file_size and file_size > Config.MAX_IMAGE_BYTES:
+
+        raise UnreadableImageError(
+            "The image is larger than the allowed size."
+        )
+
+    telegram_file = await context.bot.get_file(file_id)
+    image_bytes = bytes(
+        await telegram_file.download_as_bytearray()
+    )
+
+    if len(image_bytes) > Config.MAX_IMAGE_BYTES:
+
+        raise UnreadableImageError(
+            "The image is larger than the allowed size."
+        )
+
+    return image_bytes
+
+
+async def run_with_typing(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    worker
+):
+
+    typing_task = asyncio.create_task(
+        keep_typing(
+            context,
+            update.effective_chat.id
+        )
+    )
+
+    try:
+        await worker()
+
+    finally:
+
+        typing_task.cancel()
+
+        with suppress(asyncio.CancelledError):
+            await typing_task
 
 
 # =========================
@@ -253,12 +362,7 @@ async def handle_message(
     context: ContextTypes.DEFAULT_TYPE
 ):
 
-    if not is_authorized(update):
-
-        await update.message.reply_text(
-            "شما مجوز استفاده از این ربات را ندارید."
-        )
-
+    if await reject_unauthorized(update):
         return
 
     user_message = update.message.text.strip()
@@ -275,45 +379,124 @@ async def handle_message(
         return
 
     user_id = get_user_id(update)
-
     agent = context.application.bot_data["agent"]
 
-    typing_task = asyncio.create_task(
-        keep_typing(
-            context,
-            update.effective_chat.id
-        )
+    async def worker():
+
+        try:
+
+            response = await agent.solve_problem(
+                problem=user_message,
+                user_id=user_id,
+                source="text"
+            )
+
+            await send_long_message(
+                update.message,
+                response
+            )
+
+        except Exception:
+
+            logger.exception(
+                "Agent processing failed for user %s",
+                user_id
+            )
+
+            await update.message.reply_text(
+                "متأسفانه خطایی در پردازش درخواست رخ داد."
+            )
+
+    await run_with_typing(update, context, worker)
+
+
+async def handle_photo(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    if await reject_unauthorized(update):
+        return
+
+    user_id = get_user_id(update)
+    agent = context.application.bot_data["agent"]
+    caption = (update.message.caption or "").strip()
+
+    async def worker():
+
+        try:
+
+            await update.message.reply_text(
+                "عکس دریافت شد. در حال خواندن صورت سؤال..."
+            )
+
+            image_bytes = await download_image_bytes(
+                update,
+                context
+            )
+
+            extracted_problem = await extract_math_from_image(
+                image_bytes,
+                caption=caption
+            )
+
+            await send_long_message(
+                update.message,
+                "صورت سؤال استخراج‌شده:\n"
+                f"{extracted_problem}\n\n"
+                "اگر متن بالا اشتباه است، صورت درست را متنی بفرستید.\n"
+                "در حال حل سؤال..."
+            )
+
+            response = await agent.solve_problem(
+                problem=extracted_problem,
+                user_id=user_id,
+                caption=caption,
+                source="image"
+            )
+
+            await send_long_message(
+                update.message,
+                response
+            )
+
+        except UnreadableImageError:
+
+            logger.info(
+                "Unreadable math image from user %s",
+                user_id
+            )
+
+            await update.message.reply_text(
+                "نتوانستم صورت سؤال را از روی این عکس بخوانم.\n"
+                "لطفاً عکس واضح‌تری بفرستید یا سؤال را متنی ارسال کنید."
+            )
+
+        except Exception:
+
+            logger.exception(
+                "Image processing failed for user %s",
+                user_id
+            )
+
+            await update.message.reply_text(
+                "متأسفانه خطایی در پردازش عکس رخ داد."
+            )
+
+    await run_with_typing(update, context, worker)
+
+
+async def handle_unsupported(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    if await reject_unauthorized(update):
+        return
+
+    await update.message.reply_text(
+        "لطفاً سؤال ریاضی را به صورت متن، عکس، یا فایل تصویری بفرستید."
     )
-
-    try:
-
-        response = await agent.achat(
-            message=user_message,
-            user_id=user_id
-        )
-
-        await send_long_message(
-            update.message,
-            response
-        )
-
-    except Exception:
-
-        logger.exception(
-            "Agent processing failed for user %s",
-            user_id
-        )
-
-        await update.message.reply_text(
-            "متأسفانه خطایی در پردازش درخواست رخ داد."
-        )
-
-    finally:
-
-        typing_task.cancel()
-
-        with suppress(asyncio.CancelledError):
-            await typing_task
 
 
 # =========================
@@ -362,7 +545,21 @@ def main():
         )
     )
 
-    logger.info("Telegram bot started.")
+    application.add_handler(
+        MessageHandler(
+            private & (filters.PHOTO | filters.Document.IMAGE),
+            handle_photo
+        )
+    )
+
+    application.add_handler(
+        MessageHandler(
+            private & ~filters.COMMAND,
+            handle_unsupported
+        )
+    )
+
+    logger.info("MathGPT Telegram bot started.")
 
     application.run_polling(
         allowed_updates=["message"]
