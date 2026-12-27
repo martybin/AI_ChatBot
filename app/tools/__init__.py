@@ -1,13 +1,39 @@
-from .calculator import *
-from .datetime_tool import get_current_time
-from .weather import get_weather
+from .calculator import (
+    add,
+    subtract,
+    multiply,
+    divide,
+    power,
+    square_root,
+    factorial,
+    evaluate_expression,
+    simplify_expression,
+    expand_expression,
+    factor_expression,
+    differentiate,
+    integrate,
+    definite_integrate,
+    limit_expression,
+    solve_equation,
+    solve_system,
+)
 
 TOOLS = [
-    add, subtract, multiply, divide,
-    power, square_root, factorial, logarithm,
-    sine, cosine, tangent, arcsine,
-    arccosine, arctangent, hyperbolic_sine, hyperbolic_cosine,
-    hyperbolic_tangent, hyperbolic_arcsine, hyperbolic_arccosine,
-    hyperbolic_arctangent, integrate, differentiate, evaluate_expression,
-    solve_equation, get_current_time, get_weather
+    evaluate_expression,
+    simplify_expression,
+    expand_expression,
+    factor_expression,
+    differentiate,
+    integrate,
+    definite_integrate,
+    limit_expression,
+    solve_equation,
+    solve_system,
+    add,
+    subtract,
+    multiply,
+    divide,
+    power,
+    square_root,
+    factorial,
 ]
