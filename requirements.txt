@@ -1,7 +1,11 @@
 langchain>=1.0,<2.0
 langchain-ollama
 langgraph
+langgraph-checkpoint-sqlite
 python-dotenv
+python-telegram-bot
+sympy
+pillow
 tzdata
 pydantic>=2,<3
 requests
