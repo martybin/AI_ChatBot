@@ -2,14 +2,10 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 
-
 BASE_DIR = Path(__file__).resolve().parent.parent
-
 load_dotenv(BASE_DIR / ".env")
 
-
 class Config:
-
     OLLAMA_BASE_URL = os.getenv(
         "OLLAMA_BASE_URL",
         "http://localhost:11434"
