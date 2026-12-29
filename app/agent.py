@@ -27,14 +27,8 @@ class AIAgent:
             "recursion_limit": Config.AGENT_RECURSION_LIMIT
         }
 
-    def build_problem_message(
-        self,
-        problem: str,
-        caption: str = "",
-        source: str = "text"
-    ) -> str:
+    def build_problem_message(self, problem: str, caption: str = "", source: str = "text") -> str:
         parts = [problem.strip()]
-
         caption = (caption or "").strip()
         if caption:
             parts.append(caption)
@@ -56,28 +50,16 @@ class AIAgent:
                 config=config
             )
         last_message = result["messages"][-1]
-        text = clean_model_text(
-            last_message.text or ""
-        )
-
+        text = clean_model_text(last_message.text or "")
         return text or "پاسخ متنی دریافت نشد."
 
-    async def solve_problem(
-        self,
-        problem: str,
-        user_id: str = "default",
-        caption: str = "",
-        source: str = "text"
-    ) -> str:
+    async def solve_problem(self, problem: str, user_id: str = "default", caption: str = "", source: str = "text") -> str:
         message = self.build_problem_message(
             problem=problem,
             caption=caption,
             source=source
         )
-        return await self.achat(
-            message=message,
-            user_id=user_id
-        )
+        return await self.achat(message=message, user_id=user_id)
 
     async def clear_history(self, user_id: str):
         async with self.semaphore:
