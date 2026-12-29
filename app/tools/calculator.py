@@ -1,12 +1,7 @@
 import math
 import sympy as sp
 from langchain.tools import tool
-from sympy.parsing.sympy_parser import (
-    convert_xor,
-    implicit_multiplication_application,
-    parse_expr,
-    standard_transformations,
-)
+from sympy.parsing.sympy_parser import convert_xor,implicit_multiplication_application,parse_expr,standard_transformations
 
 
 TRANSFORMATIONS = standard_transformations + (
@@ -42,7 +37,6 @@ LOCALS = {
     "I": sp.I,
 }
 
-
 def parse_math(expression: str):
     cleaned = (expression or "").strip()
     if not cleaned:
@@ -56,10 +50,7 @@ def parse_math(expression: str):
             evaluate=True,
         )
     except Exception as exc:
-        raise ValueError(
-            f"Could not parse expression: {expression}"
-        ) from exc
-
+        raise ValueError(f"Could not parse expression: {expression}") from exc
 
 def parse_equation(equation: str):
     cleaned = (equation or "").strip()
@@ -75,22 +66,18 @@ def parse_equation(equation: str):
 
     return parse_math(cleaned)
 
-
 def format_result(value) -> str:
     return str(value)
-
 
 @tool
 def add(a: float, b: float) -> float:
     """Add two numbers and return the result."""
     return a + b
 
-
 @tool
 def subtract(a: float, b: float) -> float:
     """Subtract two numbers and return the result."""
     return a - b
-
 
 @tool
 def divide(a: float, b: float) -> float:
@@ -99,18 +86,15 @@ def divide(a: float, b: float) -> float:
         raise ValueError("Cannot divide by zero.")
     return a / b
 
-
 @tool
 def multiply(a: float, b: float) -> float:
     """Multiply two numbers and return the result."""
     return a * b
 
-
 @tool
 def power(a: float, b: float) -> float:
     """Raise a to the power of b and return the result."""
     return a ** b
-
 
 @tool
 def square_root(a: float) -> float:
@@ -119,7 +103,6 @@ def square_root(a: float) -> float:
         raise ValueError("Cannot take the square root of a negative number.")
     return a ** 0.5
 
-
 @tool
 def factorial(n: int) -> int:
     """Return the factorial of a number."""
@@ -127,31 +110,26 @@ def factorial(n: int) -> int:
         raise ValueError("Cannot take the factorial of a negative number.")
     return int(math.factorial(n))
 
-
 @tool
 def evaluate_expression(expression: str) -> str:
     """Evaluate or simplify a mathematical expression and return an exact result."""
     result = sp.simplify(parse_math(expression))
     return format_result(result)
 
-
 @tool
 def simplify_expression(expression: str) -> str:
     """Simplify a mathematical expression."""
     return format_result(sp.simplify(parse_math(expression)))
-
 
 @tool
 def expand_expression(expression: str) -> str:
     """Expand a mathematical expression."""
     return format_result(sp.expand(parse_math(expression)))
 
-
 @tool
 def factor_expression(expression: str) -> str:
     """Factor a mathematical expression."""
     return format_result(sp.factor(parse_math(expression)))
-
 
 @tool
 def differentiate(function: str, variable: str) -> str:
@@ -160,7 +138,6 @@ def differentiate(function: str, variable: str) -> str:
     derivative = sp.diff(parse_math(function), symbol)
     return format_result(derivative)
 
-
 @tool
 def integrate(function: str, variable: str) -> str:
     """Return the indefinite integral of a function with respect to a variable."""
@@ -168,14 +145,8 @@ def integrate(function: str, variable: str) -> str:
     integral = sp.integrate(parse_math(function), symbol)
     return format_result(integral)
 
-
 @tool
-def definite_integrate(
-    function: str,
-    variable: str,
-    lower: str,
-    upper: str
-) -> str:
+def definite_integrate(function: str, variable: str, lower: str, upper: str) -> str:
     """Return the definite integral of a function over the given bounds."""
     symbol = sp.symbols(variable)
     integral = sp.integrate(
@@ -184,13 +155,8 @@ def definite_integrate(
     )
     return format_result(integral)
 
-
 @tool
-def limit_expression(
-    function: str,
-    variable: str,
-    point: str
-) -> str:
+def limit_expression(function: str, variable: str, point: str) -> str:
     """Return the limit of a function as the variable approaches a point."""
     symbol = sp.symbols(variable)
     result = sp.limit(
@@ -200,14 +166,12 @@ def limit_expression(
     )
     return format_result(result)
 
-
 @tool
 def solve_equation(equation: str, variable: str) -> str:
     """Solve an equation for a given variable and return the solution."""
     symbol = sp.symbols(variable)
     solutions = sp.solve(parse_equation(equation), symbol)
     return format_result(solutions)
-
 
 @tool
 def solve_system(equations: str, variables: str) -> str:
